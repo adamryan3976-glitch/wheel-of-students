@@ -276,46 +276,7 @@
             '#4a1c1c', '#0f172a', '#b45309', '#7f1d1d'
         ];
 
-        // Fetches student arrays and maps distinct teacher/class listings
-        async function loadData(authorizedToken = null) {
-            try {
-                let studentsArray = [];
-                
-                if (authorizedToken) {
-                    // Secure Production URL Handshake
-                    const response = await fetch(`${SCRIPT_URL}?action=verify&token=${encodeURIComponent(authorizedToken)}`);
-                    const data = await response.json();
-                    
-                    if (data && Array.isArray(data)) {
-                        studentsArray = data;
-                    } else if (data && data.error) {
-                        console.error("Access rejected by server:", data.error);
-                        return;
-                    }
-                } else {
-                    // Statically load the sandbox database for testing
-                    console.log("Rendering offline sandbox mock database.");
-                    studentsArray = MOCK_PREVIEW_DIRECTORY;
-                }
-
-                allStudents = studentsArray;
-
-                // Dynamically parse out distinct teachers/classes
-                const teachersSet = new Set();
-                studentsArray.forEach(student => {
-                    if (student.Teacher) {
-                        teachersSet.add(student.Teacher.trim());
-                    }
-                });
-
-                const sortedTeachers = Array.from(teachersSet).sort();
-                populateTeachers(sortedTeachers);
-
-            } catch (err) {
-                console.error("Handshake fail:", err);
-            }
-        }
-
+        // Populate Teacher Dropdown List
         function populateTeachers(teachers) {
             const select = document.getElementById('teacherSelect');
             if (teachers.length === 0) {
@@ -331,6 +292,7 @@
             });
         }
 
+        // Redraw Wheel
         function updateWheel() {
             const size = 1000;
             canvas.width = size;
@@ -510,6 +472,23 @@
             return null;
         }
 
+        // Unified layout configuration helper
+        function setupAppWithData(studentsArray) {
+            allStudents = studentsArray;
+            
+            // Extract distinct sorted classes
+            const teachersSet = new Set();
+            studentsArray.forEach(student => {
+                if (student.Teacher) {
+                    teachersSet.add(student.Teacher.trim());
+                }
+            });
+
+            populateTeachers(Array.from(teachersSet).sort());
+            updateWheel();
+            updateCount();
+        }
+
         // GATEKEEPER ENTRY POINT
         async function secureInit() {
             // Check if we are in a preview, iframe, or local environment
@@ -521,9 +500,9 @@
                 (window.self !== window.top && !window.location.hostname.includes("winchesterps.ca"));
 
             if (isPreviewOrLocal) {
-                console.warn("Preview/Local Sandbox detected. Bypassing Gatekeeper redirect to prevent loop.");
+                console.warn("Preview/Local Sandbox detected. Populating mock students.");
                 document.documentElement.style.display = '';
-                await loadData(null); // Load mockup sandbox dataset
+                setupAppWithData(MOCK_PREVIEW_DIRECTORY);
                 return;
             }
 
@@ -535,27 +514,16 @@
             }
 
             try {
-                // Verify credentials prior to fetching database
+                // Verify credentials and pull down the flat unmasked students list directory data
                 const response = await fetch(`${SCRIPT_URL}?action=verify&token=${token}`);
                 const data = await response.json();
 
-                // Because the verify response is the flat array of students, any valid array is approved
+                // If authorized, our Web App returns the complete student directory array
                 if (data && Array.isArray(data)) {
                     document.documentElement.style.display = '';
-                    allStudents = data;
-                    
-                    // Parse classrooms out of directory
-                    const teachersSet = new Set();
-                    data.forEach(student => {
-                        if (student.Teacher) {
-                            teachersSet.add(student.Teacher.trim());
-                        }
-                    });
-
-                    populateTeachers(Array.from(teachersSet).sort());
-                } else if (data && data.approved === false) {
-                    window.location.replace(HUB_URL);
+                    setupAppWithData(data);
                 } else {
+                    console.error("Verification failed or rejected:", data);
                     window.location.replace(HUB_URL);
                 }
             } catch (e) {
