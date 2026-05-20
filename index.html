@@ -474,11 +474,36 @@
 
         // Unified layout configuration helper
         function setupAppWithData(studentsArray) {
-            allStudents = studentsArray;
+            // Apply name formatting to all students for display on the wheel (Firstname L.)
+            allStudents = studentsArray.map(student => {
+                let displayName = student.Name || "Student";
+                
+                // Format "Lastname, Firstname" to "Firstname L."
+                if (displayName.includes(',')) {
+                    const parts = displayName.split(',');
+                    const lastName = parts[0].trim();
+                    const firstName = parts[1].trim();
+                    const lastInitial = lastName.charAt(0).toUpperCase();
+                    displayName = `${firstName} ${lastInitial}.`;
+                } else {
+                    // Fallback formatting for "Firstname Lastname" space separated
+                    const parts = displayName.trim().split(/\s+/);
+                    if (parts.length > 1) {
+                        const firstName = parts[0];
+                        const lastInitial = parts[parts.length - 1].charAt(0).toUpperCase();
+                        displayName = `${firstName} ${lastInitial}.`;
+                    }
+                }
+                
+                return {
+                    ...student,
+                    Name: displayName
+                };
+            });
             
             // Extract distinct sorted classes
             const teachersSet = new Set();
-            studentsArray.forEach(student => {
+            allStudents.forEach(student => {
                 if (student.Teacher) {
                     teachersSet.add(student.Teacher.trim());
                 }
@@ -500,7 +525,7 @@
                 (window.self !== window.top && !window.location.hostname.includes("winchesterps.ca"));
 
             if (isPreviewOrLocal) {
-                console.warn("Preview/Local Sandbox detected. Populating mock students.");
+                console.warn("Preview/Local Sandbox detected. Bypassing Gatekeeper redirect to prevent loop.");
                 document.documentElement.style.display = '';
                 setupAppWithData(MOCK_PREVIEW_DIRECTORY);
                 return;
