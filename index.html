@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    <script>
+        // 1. Instantly hide the page layout to prevent "flash of content" bypass
+        document.documentElement.style.display = 'none';
+    </script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>WPS Wheel of Students</title>
@@ -11,8 +15,8 @@
     <meta name="apple-mobile-web-app-title" content="WPS Picker">
     
     <!-- GitHub Image Assets -->
-    <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/adamryan3976-glitch/random-name/main/Knight%20Wheel.png?v=3">
-    <link rel="apple-touch-icon" href="https://raw.githubusercontent.com/adamryan3976-glitch/random-name/main/Knight%20Wheel.png?v=3">
+    <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/adamryan3976-glitch/random-name/main/Knight%20Wheel.png?v=3" onerror="this.href='https://img.icons8.com/fluency/96/lucky-wheel.png'">
+    <link rel="apple-touch-icon" href="https://raw.githubusercontent.com/adamryan3976-glitch/random-name/main/Knight%20Wheel.png?v=3" onerror="this.href='https://img.icons8.com/fluency/96/lucky-wheel.png'">
 
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
@@ -137,13 +141,23 @@
 <body class="flex flex-col min-h-screen">
 
     <div class="app-container p-4 max-w-lg mx-auto w-full flex-grow">
+        <!-- Secure Navigation Bar -->
+        <div class="mb-4 flex items-center justify-between">
+            <a href="https://winchesterps.ca/" class="flex items-center gap-1 py-1.5 px-3 bg-white/5 border border-white/10 rounded-xl text-[#c5a059] hover:text-white hover:bg-white/10 transition-all shadow-md" title="Back to Landing Page">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M15 19l-7-7 7-7" />
+                </svg>
+                <span class="text-[9px] font-black tracking-tighter uppercase font-sans">Back to Hub</span>
+            </a>
+        </div>
+
         <header class="text-center mb-6 flex flex-col items-center">
             <div class="relative">
                 <div class="absolute inset-0 bg-gold-500 blur-lg opacity-20 rounded-full"></div>
                 <img src="https://raw.githubusercontent.com/adamryan3976-glitch/random-name/main/Knight%20Wheel.png?v=3" 
                      alt="WPS Knights Logo" 
-                     class="w-28 h-28 rounded-3xl shadow-2xl mb-3 object-cover border-4 border-gold-500/50 relative z-10"
-                     onerror="this.src='https://raw.githubusercontent.com/adamryan3976-glitch/random-name/main/Shield%20-%20No%20Text.png?v=3'">
+                     class="w-28 h-28 rounded-3xl shadow-2xl mb-3 object-cover border-4 border-[#c5a059]/50 relative z-10"
+                     onerror="this.onerror=null; this.src='https://raw.githubusercontent.com/adamryan3976-glitch/random-name/main/Shield%20-%20No%20Text.png?v=3'">
             </div>
             <h1 class="text-3xl font-black text-white tracking-tight uppercase italic" style="text-shadow: 0 2px 4px rgba(0,0,0,0.5)">WPS Wheel of Students</h1>
             <div class="h-1 w-24 bg-gradient-to-r from-transparent via-[#c5a059] to-transparent mt-1"></div>
@@ -176,7 +190,7 @@
             <canvas id="wheel"></canvas>
             <div id="shield-hub">
                 <img src="https://raw.githubusercontent.com/adamryan3976-glitch/random-name/main/Shield%20-%20No%20Text.png?v=3" 
-                     alt="WPS Shield">
+                     onerror="this.onerror=null; this.src='https://img.icons8.com/color/144/shield.png';" alt="WPS Shield">
             </div>
         </div>
 
@@ -201,7 +215,21 @@
     </div>
 
     <script>
+        // CONFIGURATION
+        const HUB_URL = "https://winchesterps.ca";
         const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxGKZknj0KuxrF8tDJ3WhvZKpxDH57IMvmw-KpbS7btlovLSXKEUxSM0EtX8eNm134nRg/exec';
+
+        // Mock Knight Data for Sandbox Previews
+        const MOCK_PREVIEW_DIRECTORY = [
+            { Name: "Sir Galahad", Teacher: "Grade 3 - Knights" },
+            { Name: "Sir Lancelot", Teacher: "Grade 3 - Knights" },
+            { Name: "Sir Gawain", Teacher: "Grade 3 - Knights" },
+            { Name: "Lady Guinevere", Teacher: "Grade 3 - Knights" },
+            { Name: "King Arthur", Teacher: "Grade 3 - Knights" },
+            { Name: "Sir Percival", Teacher: "Grade 4 - Squires" },
+            { Name: "Sir Bors", Teacher: "Grade 4 - Squires" },
+            { Name: "Lady Elaine", Teacher: "Grade 4 - Squires" }
+        ];
 
         // --- Audio Logic ---
         const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -248,20 +276,52 @@
             '#4a1c1c', '#0f172a', '#b45309', '#7f1d1d'
         ];
 
-        async function loadData() {
+        // Fetches student arrays and maps distinct teacher/class listings
+        async function loadData(authorizedToken = null) {
             try {
-                const response = await fetch(SCRIPT_URL);
-                const data = await response.json();
-                if (data.error) return;
-                allStudents = data.students;
-                populateTeachers(data.teachers);
+                let studentsArray = [];
+                
+                if (authorizedToken) {
+                    // Secure Production URL Handshake
+                    const response = await fetch(`${SCRIPT_URL}?action=verify&token=${encodeURIComponent(authorizedToken)}`);
+                    const data = await response.json();
+                    
+                    if (data && Array.isArray(data)) {
+                        studentsArray = data;
+                    } else if (data && data.error) {
+                        console.error("Access rejected by server:", data.error);
+                        return;
+                    }
+                } else {
+                    // Statically load the sandbox database for testing
+                    console.log("Rendering offline sandbox mock database.");
+                    studentsArray = MOCK_PREVIEW_DIRECTORY;
+                }
+
+                allStudents = studentsArray;
+
+                // Dynamically parse out distinct teachers/classes
+                const teachersSet = new Set();
+                studentsArray.forEach(student => {
+                    if (student.Teacher) {
+                        teachersSet.add(student.Teacher.trim());
+                    }
+                });
+
+                const sortedTeachers = Array.from(teachersSet).sort();
+                populateTeachers(sortedTeachers);
+
             } catch (err) {
-                console.error(err);
+                console.error("Handshake fail:", err);
             }
         }
 
         function populateTeachers(teachers) {
             const select = document.getElementById('teacherSelect');
+            if (teachers.length === 0) {
+                select.innerHTML = '<option value="">No Active Classes Found</option>';
+                return;
+            }
             select.innerHTML = '<option value="">Select a Class...</option>';
             teachers.forEach(t => {
                 const opt = document.createElement('option');
@@ -442,7 +502,70 @@
             }
         });
 
-        loadData();
+        // Extract shared domain token cookie securely
+        function getSharedCookie(name) {
+            const val = `; ${document.cookie}`;
+            const parts = val.split(`; ${name}=`);
+            if (parts.length === 2) return decodeURIComponent(parts.pop().split(';').shift());
+            return null;
+        }
+
+        // GATEKEEPER ENTRY POINT
+        async function secureInit() {
+            // Check if we are in a preview, iframe, or local environment
+            const isPreviewOrLocal = 
+                window.location.hostname === "localhost" || 
+                window.location.hostname === "127.0.0.1" || 
+                window.location.hostname.includes("preview") || 
+                window.location.hostname.includes("htmlpreview") ||
+                (window.self !== window.top && !window.location.hostname.includes("winchesterps.ca"));
+
+            if (isPreviewOrLocal) {
+                console.warn("Preview/Local Sandbox detected. Bypassing Gatekeeper redirect to prevent loop.");
+                document.documentElement.style.display = '';
+                await loadData(null); // Load mockup sandbox dataset
+                return;
+            }
+
+            const token = getSharedCookie('wps_auth_token');
+
+            if (!token) {
+                window.location.replace(HUB_URL);
+                return;
+            }
+
+            try {
+                // Verify credentials prior to fetching database
+                const response = await fetch(`${SCRIPT_URL}?action=verify&token=${token}`);
+                const data = await response.json();
+
+                // Because the verify response is the flat array of students, any valid array is approved
+                if (data && Array.isArray(data)) {
+                    document.documentElement.style.display = '';
+                    allStudents = data;
+                    
+                    // Parse classrooms out of directory
+                    const teachersSet = new Set();
+                    data.forEach(student => {
+                        if (student.Teacher) {
+                            teachersSet.add(student.Teacher.trim());
+                        }
+                    });
+
+                    populateTeachers(Array.from(teachersSet).sort());
+                } else if (data && data.approved === false) {
+                    window.location.replace(HUB_URL);
+                } else {
+                    window.location.replace(HUB_URL);
+                }
+            } catch (e) {
+                console.error("Gatekeeper verification error:", e);
+                window.location.replace(HUB_URL);
+            }
+        }
+
+        // Run the secure gatekeeper initialization on load
+        window.onload = secureInit;
     </script>
 </body>
 </html>
